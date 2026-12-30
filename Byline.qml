@@ -43,6 +43,7 @@ RowLayout {
         readonly property string whole: root.story && root.story.count > 1 ? brief + "  ·  " + root.plugin.t("source_count", "{n} sources").replace("{n}", root.story.count) : brief
 
         Layout.fillWidth: true
+        Layout.preferredWidth: measure.advanceWidth
         plugin: root.plugin
         text: measure.advanceWidth < width ? whole : brief
         color: root.plugin.theme.subtext0

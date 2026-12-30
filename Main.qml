@@ -43,6 +43,7 @@ PluginMain {
     property bool started: false
     property var job: null
     readonly property bool loading: job !== null
+    property var jobs: []
 
     property var wants: ({})
     property var covered: []
@@ -80,16 +81,19 @@ PluginMain {
     }
 
     function call(ask, options) {
-        return plugin.run(["python3", "-I", plugin.path + "/news.py", plugin.cacheDir], {
+        const started = plugin.run(["python3", "-I", plugin.path + "/news.py", plugin.cacheDir], {
             "input": JSON.stringify(ask),
             "timeout": 120000,
             "onLine": line => options.onReply(JSON.parse(line)),
             "onExit": (code, out, err) => {
+                jobs = jobs.filter(one => one !== started);
                 missing = code === -1;
                 if (err.trim() !== "") plugin.log.warn(ask.do + ": " + err.trim().split("\n").pop());
                 options.onEnd(code);
             }
         });
+        if (started) jobs = jobs.concat([started]);
+        return started;
     }
 
     function start() {
@@ -99,7 +103,8 @@ PluginMain {
     }
 
     function stop() {
-        if (job) job.stop();
+        for (const one of jobs) one.stop();
+        jobs = [];
         job = null;
     }
 
