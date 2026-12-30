@@ -16,6 +16,7 @@ Item {
         x: root.margin
         y: root.margin
         width: parent.width / 2 - root.margin * 2
+        height: implicitHeight
         popup: root.popup
         nameplate: true
         title: root.plugin.t("map", "News map")
@@ -27,7 +28,7 @@ Item {
 
         anchors.fill: parent
         anchors.margins: root.margin
-        anchors.topMargin: root.plugin.s(60)
+        anchors.topMargin: head.y + head.height + root.plugin.s(8)
         anchors.bottomMargin: root.plugin.s(58)
         clip: true
         active: root.popup.shown

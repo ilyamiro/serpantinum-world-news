@@ -14,7 +14,6 @@ Item {
     readonly property var main: plugin.main
     readonly property real fit: Math.min(width / World.width, height / World.height)
     readonly property real scaling: fit * zoom
-    readonly property bool settled: !drag.active && !gliding.running
     readonly property real most: Math.max(1, ...Object.values(counts))
     property real zoom: 1
     property real centerX: World.width / 2
@@ -50,10 +49,9 @@ Item {
         return [centerX + (x - width / 2) / scaling, centerY + (y - height / 2) / scaling];
     }
 
-    function boxes(country, near) {
-        const key = near ? "detailBoxes" : "ringBoxes";
-        if (country[key]) return country[key];
-        country[key] = (near ? country.detail : country.rings).map(ring => {
+    function boxes(country) {
+        if (country.boxes) return country.boxes;
+        country.boxes = country.detail.map(ring => {
             const box = [1e9, 1e9, -1e9, -1e9];
             for (let i = 0; i < ring.length; i += 2) {
                 box[0] = Math.min(box[0], ring[i]);
@@ -63,7 +61,7 @@ Item {
             }
             return box;
         });
-        return country[key];
+        return country.boxes;
     }
 
     function inside(ring, x, y) {
@@ -77,10 +75,10 @@ Item {
     function countryAt(x, y) {
         const at = toMap(x, y);
         for (const country of World.countries) {
-            if (country.rings.length === 0 && counts[country.code] && Math.hypot(country.at[0] - at[0], country.at[1] - at[1]) * scaling < 7) return country.code;
+            if (country.dot && counts[country.code] && Math.hypot(country.at[0] - at[0], country.at[1] - at[1]) * scaling < 7) return country.code;
         }
         for (const country of World.countries) {
-            const near = boxes(country, true);
+            const near = boxes(country);
             for (let i = 0; i < near.length; i++) {
                 const box = near[i];
                 if (at[0] >= box[0] && at[0] <= box[2] && at[1] >= box[1] && at[1] <= box[3] && inside(country.detail[i], at[0], at[1])) return country.code;
@@ -89,9 +87,10 @@ Item {
         return "";
     }
 
-    function trace(context, country, near) {
-        const rings = near ? country.detail : country.rings;
-        const all = boxes(country, near);
+    function trace(context, country) {
+        const rings = country.detail;
+        const all = boxes(country);
+        const step = 0.7 / scaling;
         const left = centerX - width / 2 / scaling;
         const right = centerX + width / 2 / scaling;
         const top = centerY - height / 2 / scaling;
@@ -100,16 +99,20 @@ Item {
         for (let i = 0; i < rings.length; i++) {
             const box = all[i];
             if (box[0] > right || box[2] < left || box[1] > bottom || box[3] < top) continue;
+            if (box[2] - box[0] < step && box[3] - box[1] < step) continue;
             const ring = rings[i];
-            for (let j = 0; j < ring.length; j += 2) {
-                const x = (ring[j] - left) * scaling;
-                const y = (ring[j + 1] - top) * scaling;
-                if (j === 0) context.moveTo(x, y);
-                else context.lineTo(x, y);
+            let x = ring[0];
+            let y = ring[1];
+            context.moveTo((x - left) * scaling, (y - top) * scaling);
+            for (let j = 2; j < ring.length; j += 2) {
+                if (Math.abs(ring[j] - x) < step && Math.abs(ring[j + 1] - y) < step) continue;
+                x = ring[j];
+                y = ring[j + 1];
+                context.lineTo((x - left) * scaling, (y - top) * scaling);
             }
             context.closePath();
         }
-        if (country.rings.length === 0 && counts[country.code]) {
+        if (country.dot && counts[country.code]) {
             context.moveTo((country.at[0] - left) * scaling + 3, (country.at[1] - top) * scaling);
             context.arc((country.at[0] - left) * scaling, (country.at[1] - top) * scaling, 3, 0, Math.PI * 2);
         }
@@ -130,7 +133,6 @@ Item {
     onZoomChanged: redraw()
     onCenterXChanged: redraw()
     onCenterYChanged: redraw()
-    onSettledChanged: redraw()
     onCountsChanged: redraw()
     onHoveredChanged: marks.requestPaint()
     onPickedChanged: marks.requestPaint()
@@ -161,9 +163,8 @@ Item {
             context.lineWidth = 0.8;
             context.lineJoin = "round";
             context.strokeStyle = root.plugin.theme.surface0;
-            const near = root.zoom > 1.6 && root.settled;
             for (const country of World.countries) {
-                root.trace(context, country, near);
+                root.trace(context, country);
                 context.fillStyle = root.tint(country.code);
                 context.fill();
                 context.stroke();
@@ -181,7 +182,7 @@ Item {
             for (const code of [root.picked, root.hovered]) {
                 const country = code === "" ? null : World.countries.find(one => one.code === code);
                 if (!country) continue;
-                root.trace(context, country, root.zoom > 1.6 && root.settled);
+                root.trace(context, country);
                 context.fillStyle = code === root.picked ? root.plugin.theme.mauve : Qt.alpha(root.plugin.theme.text, 0.35);
                 context.fill();
             }
