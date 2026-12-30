@@ -67,6 +67,9 @@
         ]
       }
     ],
+    "launcher": [
+      { "id": "open", "name": "@name", "file": "LauncherEntry.qml", "global": true }
+    ],
     "menuItems": [
       { "id": "news", "name": "@name", "icon": "󰎕", "action": { "popup": "news" } }
     ],

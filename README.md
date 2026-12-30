@@ -19,7 +19,7 @@ serpantinum plugin install serpantinum.world-news
 
 It needs `python3`. The button that copies a link uses `wl-copy`.
 
-Add **World news** to the bar and click it. It starts with a few well-known sources in your language; choose others under **Sources**. The widget is in the widget list, and its look, topic and speed are in its settings.
+Add **World news** to the bar and click it, or open it from the launcher. It starts with a few well-known sources in your language; choose others under **Sources**. The widget is in the widget list, and its look, topic and speed are in its settings.
 
 ## Commands
 
