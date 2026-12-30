@@ -16,8 +16,10 @@ Popup {
     property var trail: []
     property var articles: ({})
     property bool searching: false
+    readonly property alias turning: paper.turning
     readonly property string section: spread ? spread.section : ""
     readonly property string base: trail.length > 0 ? trail[0].section : section
+    readonly property bool aside: trail.some(one => one.section === "saved" || one.section === "sources") || section === "saved" || section === "sources"
     readonly property real depth: Math.max(0, sections.indexOf(base)) / (sections.length - 1)
 
     property real introMain: 0
@@ -309,7 +311,7 @@ Popup {
                     opacity: root.searching ? 0 : 1
                     popup: root
                     items: root.sections
-                    current: root.base
+                    current: root.aside ? "" : root.base
                     onChosen: section => root.go(section)
 
                     Behavior on opacity { NumberAnimation { duration: 150 } }
@@ -365,6 +367,7 @@ Popup {
             WheelHandler {
                 property real sum: 0
 
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 enabled: root.shown && root.spread !== null && root.spread.kind === "news"
                 onWheel: event => {
                     if (paper.turning) return;

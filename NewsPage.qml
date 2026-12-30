@@ -13,10 +13,19 @@ Item {
     readonly property var main: plugin ? plugin.main : null
     readonly property bool heading: opening && spread !== null && spread.number === 0
     readonly property var spreads: popup && spread ? popup.spreadsOf(spread.section, spread.query) : []
-    readonly property var parts: spreads.length > 0 ? spreads[Math.min(spread.number, spreads.length - 1)][opening ? 0 : 1] : []
+    readonly property var parts: spreads.length > 0 && blocked === "" ? spreads[Math.min(spread.number, spreads.length - 1)][opening ? 0 : 1] : []
+    property var laid: []
     readonly property bool empty: spreads.length === 1 && spreads[0][0].length === 0
     readonly property string blocked: main && spread && (spread.section !== "saved" || !main.allowed) ? main.notice : ""
     readonly property bool waiting: empty && blocked === "" && main !== null && (main.loading || !main.started) && spread.section !== "saved" && spread.section !== "search"
+
+    Binding {
+        target: root
+        property: "laid"
+        value: root.parts
+        when: root.popup !== null && !root.popup.turning
+        restoreMode: Binding.RestoreNone
+    }
 
     PageHead {
         id: head
@@ -41,7 +50,7 @@ Item {
         Repeater {
             model: ScriptModel {
                 objectProp: "id"
-                values: root.parts
+                values: root.laid
             }
 
             delegate: Item {
@@ -68,7 +77,7 @@ Item {
 
         PluginIcon {
             anchors.centerIn: parent
-            visible: !root.opening && root.parts.length === 0
+            visible: !root.opening && root.laid.length === 0
             text: root.spread ? root.popup.iconOf(root.spread.section) : ""
             font.pixelSize: root.plugin.s(120)
             color: root.plugin.theme.surface1

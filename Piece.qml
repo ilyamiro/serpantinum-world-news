@@ -8,9 +8,10 @@ Item {
     property var story: null
     property string kind: "brief"
     readonly property var main: plugin.main
-    readonly property bool lead: kind === "lead"
+    readonly property bool lead: kind === "lead" || kind === "banner"
+    readonly property bool plain: kind === "brief" || kind === "banner"
     readonly property bool strip: kind === "strip"
-    readonly property bool pictured: kind !== "brief" && !picture.failed
+    readonly property bool pictured: !plain && !picture.failed
     readonly property bool seen: main !== null && main.isRead(story)
     readonly property real size: plugin.s(lead ? (pictured ? 23 : 26) : (kind === "photo" ? (pictured ? 16 : 19) : (width > plugin.s(400) && !strip ? 18 : 14)))
 
@@ -54,7 +55,7 @@ Item {
             visible: root.pictured
             plugin: root.plugin
             radius: Math.min(root.plugin.theme.borderRadius, root.plugin.s(10))
-            source: root.kind === "brief" ? "" : root.story.picture
+            source: root.plain ? "" : root.story.picture
             zoom: hover.hovered ? 1.03 : 1
 
             SaveButton {

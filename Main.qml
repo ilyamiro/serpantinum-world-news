@@ -292,7 +292,7 @@ PluginMain {
     }
 
     function byline(story) {
-        return [sourceName(story.source), age(story.time)].filter(part => part !== "").join("  ·  ");
+        return (plugin.shell.rtl ? "\u200f" : "\u200e") + ["\u2068" + sourceName(story.source) + "\u2069", age(story.time)].filter(part => part !== "").join("  ·  ");
     }
 
     function isRead(story) {

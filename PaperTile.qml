@@ -75,6 +75,8 @@ Item {
             wrapMode: root.mine ? Text.NoWrap : Text.Wrap
             maximumLineCount: root.mine ? 1 : 2
             font.pixelSize: root.plugin.s(root.mine ? 13 : 14)
+            fontSizeMode: root.mine ? Text.HorizontalFit : Text.FixedSize
+            minimumPixelSize: root.plugin.s(10)
             font.weight: Font.Bold
         }
 

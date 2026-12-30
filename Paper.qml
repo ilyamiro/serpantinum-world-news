@@ -28,7 +28,7 @@ Item {
         }
         back.spread = wanted;
         side = plugin.shell.rtl ? -way : way;
-        turn.duration = fast ? 260 : 620;
+        turn.duration = fast ? 300 : 780;
         turn.restart();
     }
 
@@ -58,7 +58,7 @@ Item {
         property: "progress"
         from: 0
         to: 1
-        easing.type: Easing.InOutCubic
+        easing.type: Easing.InOutSine
         onFinished: root.done()
     }
 
@@ -100,38 +100,34 @@ Item {
         property var spread: null
         readonly property bool leaving: root.turning && root.front === pair
         readonly property bool coming: root.turning && root.front !== pair
-        readonly property real angle: {
-            if (leaving) return Math.min(90, root.progress * 180);
-            if (coming) return Math.max(0, 180 - Math.max(0.5, root.progress) * 180);
-            return 0;
-        }
-        readonly property int moving: leaving ? root.side : (coming ? -root.side : 0)
-        readonly property bool folded: leaving && root.progress >= 0.5 || coming && root.progress < 0.5
+        property alias leftSheet: leftSheet
+        property alias rightSheet: rightSheet
+        property alias centre: centre.item
 
         anchors.fill: parent
         visible: spread !== null
-        z: coming ? (root.progress < 0.5 ? 0 : 2) : 1
+        z: coming ? 0 : 1
 
         Sheet {
+            id: leftSheet
+
             popup: root.popup
             pair: pair
             place: -1
             x: root.edge
             width: root.pageWidth
             height: root.height
-            angle: pair.moving === -1 ? pair.angle : 0
-            visible: !(pair.moving === -1 && pair.folded) && !(pair.leaving && pair.moving === 1 && root.progress >= 1)
         }
 
         Sheet {
+            id: rightSheet
+
             popup: root.popup
             pair: pair
             place: 1
             x: root.edge + root.pageWidth + root.fold
             width: root.pageWidth
             height: root.height
-            angle: pair.moving === 1 ? pair.angle : 0
-            visible: !(pair.moving === 1 && pair.folded)
         }
 
         Loader {
@@ -147,10 +143,40 @@ Item {
                 fold: root.fold
             }
         }
-
-        property alias centre: centre.item
     }
 
     Pair { id: first }
     Pair { id: second }
+
+    ShaderEffectSource {
+        id: frontLeaf
+
+        visible: false
+        hideSource: root.turning
+        sourceItem: !root.turning ? null : (root.side === 1 ? root.front.rightSheet : root.front.leftSheet)
+    }
+
+    ShaderEffectSource {
+        id: backLeaf
+
+        visible: false
+        hideSource: root.turning
+        sourceItem: !root.turning ? null : (root.side === 1 ? root.back.leftSheet : root.back.rightSheet)
+    }
+
+    ShaderEffect {
+        readonly property var frontPage: frontLeaf
+        readonly property var backPage: backLeaf
+        readonly property real progress: root.progress
+        readonly property real side: root.side
+        readonly property real gap: root.fold / 2
+        readonly property size size: Qt.size(width / 2, height)
+
+        x: root.edge
+        z: 2
+        width: root.width - root.edge * 2
+        height: root.height
+        visible: root.turning
+        fragmentShader: "page.frag.qsb"
+    }
 }

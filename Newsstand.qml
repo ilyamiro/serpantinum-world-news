@@ -85,7 +85,6 @@ ColumnLayout {
             height: grid.cellHeight
 
             PaperTile {
-                x: root.plugin.shell.rtl ? grid.gap : 0
                 width: parent.width - grid.gap
                 height: parent.height - grid.gap
                 popup: root.popup

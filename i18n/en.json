@@ -1,6 +1,6 @@
 {
   "name": "World news",
-  "description": "News from 250 publishers in 35 languages, with a front page, a news map, a reader and a widget in five looks",
+  "description": "News from 250 sources in 35 languages, with a front page, a news map, a reader and a widget in five looks",
   "preview_headline": "Today's headline",
   "blocked": "Allow this plugin to run programs and use the internet in its settings",
   "no_python": "Install Python 3 to load the news",
