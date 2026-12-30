@@ -45,7 +45,7 @@ RowLayout {
         Layout.fillWidth: true
         Layout.preferredWidth: measure.advanceWidth
         plugin: root.plugin
-        text: measure.advanceWidth < width ? whole : brief
+        text: measure.advanceWidth < width ? whole : (short.advanceWidth < width || !root.main || !root.story ? brief : root.main.age(root.story.time))
         color: root.plugin.theme.subtext0
         font.pixelSize: root.size
 
@@ -54,6 +54,13 @@ RowLayout {
 
             font: said.font
             text: said.whole
+        }
+
+        TextMetrics {
+            id: short
+
+            font: said.font
+            text: said.brief
         }
     }
 }

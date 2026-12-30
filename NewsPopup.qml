@@ -1,69 +1,128 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.sdk
-import qs.reusables
+import "Layouts.js" as Layouts
 
 Popup {
     id: root
 
     readonly property var main: plugin ? plugin.main : null
-    readonly property var pages: ["top", "map"].concat(main ? main.topics : [])
-    readonly property var kept: ["saved", "sources"]
-    property string page: "top"
-    property string place: ""
-    property string query: ""
-    property var story: null
-    readonly property bool reading: story !== null
-
-    readonly property string blocked: main && (page !== "saved" || !main.allowed) && !(page === "sources" && main.allowed && !main.missing) ? main.notice : ""
-    readonly property var stories: {
-        if (!main || page === "map" || page === "sources") return [];
-        return query !== "" ? main.search(query) : main.list(page);
-    }
+    readonly property var sections: ["top", "map"].concat(main ? main.topics : [])
+    readonly property var icons: ({
+        "top": "󰎕", "map": "󰍎", "world": "󰇧", "business": "󰄨", "technology": "󰍛", "science": "󰂓", "health": "󰋑",
+        "sport": "󰒸", "culture": "󰏘", "saved": "󰃀", "search": "󰍉"
+    })
+    property var spread: null
+    property var trail: []
+    property var articles: ({})
+    property bool searching: false
+    readonly property string section: spread ? spread.section : ""
+    readonly property string base: trail.length > 0 ? trail[0].section : section
+    readonly property real depth: Math.max(0, sections.indexOf(base)) / (sections.length - 1)
 
     property real introMain: 0
-    property real introContent: 0
     property var exitCallback: null
 
     function s(value) { return plugin.s(value); }
 
-    function show(next) {
-        story = null;
-        search.clear();
-        query = "";
-        place = "";
-        if (next === page) return feedToTop();
-        page = next;
-        change.restart();
+    function page(next, number, extra) {
+        const kind = next === "map" || next === "sources" || next === "article" ? next : "news";
+        return Object.assign({ "section": next, "number": number, "kind": kind, "query": "", "story": null, "key": next + " " + number }, extra);
     }
 
-    function feedToTop() {
-        if (pageLoader.item && pageLoader.item.toTop) pageLoader.item.toTop();
+    function turnTo(next, way) {
+        spread = next;
+        paper.open(next, way, false);
     }
 
-    function read(next) {
-        main.markRead(next);
-        story = next;
+    function go(next) {
+        if (searching) closeSearch();
+        const same = section === next && spread.number === 0;
+        const before = sections.indexOf(base);
+        const after = sections.indexOf(next);
+        const way = after < 0 || after > before || after === before && trail.length === 0 && spread.number === 0 ? 1 : -1;
+        const from = trail.length > 0 ? trail[0] : spread;
+        trail = after < 0 && from && !same ? [from] : [];
+        if (!same) turnTo(page(next, 0), way);
+    }
+
+    function visit(next, extra) {
+        trail = trail.concat([spread]);
+        turnTo(page(next, 0, extra), 1);
+    }
+
+    function back() {
+        if (trail.length === 0) return false;
+        const last = trail[trail.length - 1];
+        trail = trail.slice(0, -1);
+        turnTo(last, -1);
+        return true;
+    }
+
+    function step(way) {
+        if (!spread || paper.turning) return;
+        if (spread.kind === "news") {
+            const number = spread.number + way;
+            if (number >= 0 && number < spreadsOf(section, spread.query).length) return turnTo(page(section, number, { "query": spread.query }), way);
+        }
+        if (trail.length > 0) {
+            if (way < 0) back();
+            return;
+        }
+        const at = sections.indexOf(section) + way;
+        if (at < 0 || at >= sections.length) return;
+        const number = way < 0 && sections[at] !== "map" ? spreadsOf(sections[at], "").length - 1 : 0;
+        turnTo(page(sections[at], number), way);
+    }
+
+    function read(story) {
+        main.markRead(story);
+        if (spread.kind !== "article") trail = trail.concat([spread]);
+        turnTo(page("article", 0, { "story": story, "key": story.link }), 1);
+        load(story);
     }
 
     function swap(next) {
+        const story = spread.story;
         const all = [story].concat(story.others).filter(one => one.link !== next.link);
         read(Object.assign({}, story, next, { "others": all.map(one => ({ "id": one.id, "source": one.source, "title": one.title, "text": one.text, "link": one.link, "picture": one.picture, "lang": one.lang, "time": one.time })) }));
     }
 
-    function back() {
-        story = null;
+    function load(story) {
+        if (articles[story.link] && !articles[story.link].error) return;
+        put(story.link, null);
+        if (!main.article(story, reply => put(story.link, reply))) put(story.link, { "error": "offline" });
     }
 
-    function handleEscape() {
-        if (reading) back();
-        else if (query !== "") {
-            search.clear();
-            query = "";
-        } else if (place !== "") place = "";
-        else if (page.startsWith("source:")) show("sources");
-        else return false;
-        return true;
+    function put(link, reply) {
+        articles = Object.assign({}, articles, { [link]: reply });
+    }
+
+    function spreadsOf(name, query) {
+        if (!main || name === "") return [];
+        const stories = name === "search" ? main.search(query) : main.list(name);
+        return Layouts.compose(stories, name === "search" || name === "saved" ? 20 : 5);
+    }
+
+    function titleOf(one) {
+        return one.section === "search" ? plugin.t("results", "Search results") : main.sectionName(one.section);
+    }
+
+    function iconOf(name) {
+        return icons[name] || (name.startsWith("source:") ? "󰎕" : "󰍎");
+    }
+
+    function dateline(one) {
+        if (one.section === "search") return "“" + one.query + "”";
+        if (one.section === "saved") return main.storyCount(main.saved.length);
+        const parts = one.section === "top" ? [new Date(main.now).toLocaleDateString(Qt.locale(plugin.shell.locale), Locale.LongFormat)] : [];
+        if (main.unreachable) parts.push(plugin.t("no_connection", "No connection"));
+        if (main.updated > 0) parts.push(plugin.t("updated", "Updated {time}").replace("{time}", main.clockText(main.updated)));
+        return parts.join("  ·  ");
+    }
+
+    function isMirrored(story) {
+        return ["ar", "fa", "he"].includes(story.lang);
     }
 
     function languageName(code) {
@@ -73,23 +132,59 @@ Popup {
         return name === "" ? code : name.charAt(0).toUpperCase() + name.slice(1).replace(/\s*\(.*\)/, "");
     }
 
+    function find(text) {
+        const query = text.trim();
+        if (query === "") {
+            if (section === "search") back();
+            return;
+        }
+        const next = page("search", 0, { "query": query, "key": "search " + query });
+        if (section === "search") {
+            spread = next;
+            paper.replace(next);
+        } else visit("search", next);
+    }
+
+    function openSearch() {
+        searching = true;
+        search.forceInputFocus();
+    }
+
+    function closeSearch() {
+        searching = false;
+        search.clear();
+        search.text = "";
+    }
+
+    function handleEscape() {
+        if (searching && section !== "article") {
+            closeSearch();
+            if (section === "search") back();
+            return true;
+        }
+        return back();
+    }
+
     function wanted() {
         if (!main) return;
-        const map = page === "map" ? main.regions : [];
-        main.want("popup", shown ? (main.topics.includes(page) ? [page] : map) : []);
+        const at = sections.indexOf(section);
+        const near = at < 0 ? [section] : [sections[at - 1], section, sections[at + 1]];
+        main.want("popup", !shown ? [] : (section === "map" ? main.regions.concat(["world"]) : near.filter(one => main.topics.includes(one) || main.regions.includes(one))));
     }
 
     function take() {
-        if (!main || !shown || !main.opening && main.place === "") return;
-        const wantedStory = main.opening;
-        const wantedPlace = main.place;
+        if (!main || !shown) return;
+        if (!spread) {
+            spread = page("top", 0);
+            paper.replace(spread);
+        }
+        if (!main.opening && main.place === "") return;
+        const story = main.opening;
+        const place = main.place;
         main.opening = null;
         main.place = "";
-        if (wantedPlace !== "") {
-            show("map");
-            place = wantedPlace;
-        }
-        if (wantedStory) read(wantedStory);
+        if (place !== "") visit(place);
+        if (story) read(story);
     }
 
     function startExit(done) {
@@ -107,10 +202,9 @@ Popup {
         introAnim.stop();
         exitAnim.stop();
         introMain = 0;
-        introContent = 0;
         if (visible) introAnim.restart();
     }
-    onPageChanged: wanted()
+    onSectionChanged: wanted()
     onMainChanged: {
         wanted();
         take();
@@ -119,11 +213,10 @@ Popup {
         wanted();
         take();
         if (shown) return;
-        story = null;
-        place = "";
-        search.clear();
-        query = "";
-        if (page.startsWith("source:")) page = "top";
+        closeSearch();
+        trail = [];
+        articles = {};
+        spread = null;
     }
     Component.onDestruction: if (main) main.want("popup", [])
 
@@ -132,7 +225,11 @@ Popup {
 
         function onOpeningChanged() { root.take(); }
         function onPlaceChanged() { root.take(); }
-        function onAllowedChanged() { if (!root.main.allowed) root.story = null; }
+        function onAllowedChanged() {
+            if (root.main.allowed) return;
+            root.articles = {};
+            if (root.spread && root.section !== "top") root.go("top");
+        }
     }
 
     Binding {
@@ -145,37 +242,28 @@ Popup {
     Shortcut {
         enabled: root.shown
         sequences: ["Ctrl+F"]
-        onActivated: search.forceActiveFocus()
+        onActivated: root.openSearch()
     }
 
-    ParallelAnimation {
-        id: introAnim
-
-        NumberAnimation { target: root; property: "introMain"; to: 1; duration: 700; easing.type: Easing.OutExpo }
-        SequentialAnimation {
-            PauseAnimation { duration: 80 }
-            NumberAnimation { target: root; property: "introContent"; to: 1; duration: 600; easing.type: Easing.OutExpo }
-        }
+    Shortcut {
+        enabled: root.shown && !search.hasFocus
+        sequences: ["Right", "PgDown"]
+        onActivated: root.step(root.plugin.shell.rtl ? -1 : 1)
     }
+
+    Shortcut {
+        enabled: root.shown && !search.hasFocus
+        sequences: ["Left", "PgUp"]
+        onActivated: root.step(root.plugin.shell.rtl ? 1 : -1)
+    }
+
+    NumberAnimation { id: introAnim; target: root; property: "introMain"; to: 1; duration: 700; easing.type: Easing.OutExpo }
 
     SequentialAnimation {
         id: exitAnim
 
-        ParallelAnimation {
-            NumberAnimation { target: root; property: "introContent"; to: 0; duration: 150; easing.type: Easing.InCubic }
-            SequentialAnimation {
-                PauseAnimation { duration: 50 }
-                NumberAnimation { target: root; property: "introMain"; to: 0; duration: 150; easing.type: Easing.InQuart }
-            }
-        }
+        NumberAnimation { target: root; property: "introMain"; to: 0; duration: 180; easing.type: Easing.InCubic }
         ScriptAction { script: root.finishExit() }
-    }
-
-    ParallelAnimation {
-        id: change
-
-        NumberAnimation { target: holder; property: "opacity"; from: 0; to: 1; duration: 220; easing.type: Easing.OutCubic }
-        NumberAnimation { target: holder; property: "lift"; from: root.main ? root.s(14) : 0; to: 0; duration: 320; easing.type: Easing.OutCubic }
     }
 
     PluginCard {
@@ -187,233 +275,105 @@ Popup {
         transform: Translate { y: root.s(20) * (1 - root.introMain) }
 
         RowLayout {
-            anchors.fill: parent
-            anchors.margins: root.s(16)
-            visible: root.main !== null
+            id: bar
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: root.s(21)
+            anchors.rightMargin: root.s(21)
+            height: root.s(54)
             layoutDirection: root.plugin.shell.layoutDirection
-            spacing: root.s(16)
+            spacing: root.s(8)
 
-            PluginCard {
-                Layout.preferredWidth: root.s(184)
-                Layout.fillHeight: true
+            PluginIconButton {
+                icon: root.searching ? "󰅖" : "󰍉"
+                accentColor: root.plugin.theme.surface0
+                onClicked: root.searching ? root.handleEscape() : root.openSearch()
+            }
 
-                Rectangle {
-                    readonly property string at: root.page.startsWith("source:") ? "sources" : root.page
-                    readonly property int upper: root.pages.indexOf(at)
-                    readonly property int lower: root.kept.indexOf(at)
-                    readonly property real step: root.s(38) + tabs.spacing
-
-                    x: tabs.x
-                    y: lower < 0 ? tabs.y + upper * step : below.y + lower * step
-                    width: tabs.width
-                    height: root.s(38)
-                    radius: root.plugin.theme.borderRadius
-                    color: Qt.alpha(root.plugin.theme.mauve, 0.16)
-                    opacity: root.introContent
-
-                    Behavior on y { Spring {} }
-                }
-
-                Column {
-                    id: tabs
-
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: root.s(8)
-                    spacing: root.s(4)
-
-                    Repeater {
-                        model: root.pages
-
-                        delegate: SideTab {
-                            width: tabs.width
-                            popup: root
-                        }
-                    }
-                }
-
-                Column {
-                    id: below
-
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.margins: root.s(8)
-                    spacing: tabs.spacing
-
-                    Repeater {
-                        model: root.kept
-
-                        delegate: SideTab {
-                            width: tabs.width
-                            popup: root
-                        }
-                    }
-                }
+            PluginIconButton {
+                icon: root.section === "saved" ? "󰃀" : "󰃃"
+                accentColor: root.plugin.theme.surface0
+                textColor: root.section === "saved" ? root.plugin.theme.mauve : root.plugin.theme.text
+                onClicked: root.section === "saved" ? root.back() : root.go("saved")
             }
 
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
-                Item {
-                    id: front
-
+                IndexTabs {
                     anchors.fill: parent
-                    opacity: root.introContent * (1 - reader.progress)
                     visible: opacity > 0
-                    enabled: !root.reading
-                    transform: Translate { y: root.s(15) * (1 - root.introContent); x: -root.s(24) * reader.progress }
+                    opacity: root.searching ? 0 : 1
+                    popup: root
+                    items: root.sections
+                    current: root.base
+                    onChosen: section => root.go(section)
 
-                    RowLayout {
-                        id: head
-
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        height: root.s(36)
-                        layoutDirection: root.plugin.shell.layoutDirection
-                        spacing: root.s(8)
-
-                        PluginIconButton {
-                            visible: root.page.startsWith("source:")
-                            icon: root.plugin.shell.rtl ? "󰁔" : "󰁍"
-                            accentColor: root.plugin.theme.surface0
-                            onClicked: root.show("sources")
-                        }
-
-                        Words {
-                            Layout.fillWidth: true
-                            plugin: root.plugin
-                            text: !root.main ? "" : root.query !== "" && root.page !== "sources" ? root.plugin.t("results", "Search results") : (root.page === "map" && root.place !== "" ? root.main.sectionName(root.place) : root.main.sectionName(root.page))
-                            font.pixelSize: root.s(18)
-                            font.bold: true
-                        }
-
-                        Words {
-                            visible: root.main !== null && root.main.updated > 0 && root.page !== "sources" && root.page !== "saved"
-                            plugin: root.plugin
-                            text: !root.main ? "" : (root.main.unreachable ? root.plugin.t("no_connection", "No connection") + "  ·  " : "") + root.plugin.t("updated", "Updated {time}").replace("{time}", root.main.clockText(root.main.updated))
-                            color: root.plugin.theme.subtext0
-                            font.pixelSize: root.s(12)
-                        }
-
-                        PluginInput {
-                            id: search
-
-                            visible: root.page !== "map"
-                            implicitWidth: root.s(230)
-                            baseColor: root.plugin.theme.surface0
-                            leadingIcon: "󰍉"
-                            showClearButton: true
-                            placeholderText: root.page === "sources" ? root.plugin.t("search_sources", "Search sources") : root.plugin.t("search", "Search the news")
-                            onTextEdited: text => root.query = text.trim()
-                            onCleared: root.query = ""
-                        }
-
-                        PluginIconButton {
-                            visible: root.page !== "sources" && root.page !== "saved"
-                            icon: "󰑐"
-                            accentColor: root.plugin.theme.surface0
-                            enabled: root.main !== null && root.main.allowed && !root.main.loading
-                            opacity: enabled ? 1 : 0.5
-                            onClicked: root.main.refresh()
-                        }
-                    }
-
-                    Item {
-                        id: holder
-
-                        property real lift: 0
-
-                        anchors.fill: parent
-                        anchors.topMargin: head.height + root.s(12)
-                        transform: Translate { y: holder.lift }
-
-                        Loader {
-                            id: pageLoader
-
-                            anchors.fill: parent
-                            active: root.main !== null && root.blocked === ""
-                            sourceComponent: root.page === "map" ? mapPage : (root.page === "sources" ? sourcesPage : feedPage)
-                        }
-
-                        Notice {
-                            anchors.centerIn: parent
-                            visible: root.blocked !== "" || text !== "" && !waiting.running
-                            plugin: root.plugin
-                            icon: root.blocked !== "" && !root.main.allowed ? "󰌾" : (root.page === "saved" ? "󰃃" : "󰎕")
-                            text: {
-                                if (!root.main || root.blocked !== "") return root.blocked;
-                                if (root.page === "map" || root.page === "sources" || root.stories.length > 0) return "";
-                                if (root.query !== "") return root.plugin.t("nothing_found", "Nothing found");
-                                if (root.page === "saved") return root.plugin.t("nothing_saved", "Save a story to keep it here");
-                                return root.main.started ? root.plugin.t("no_stories", "Your sources have nothing here right now") : "";
-                            }
-                            button: root.main && root.main.allowed && !root.main.missing && root.blocked !== "" ? (root.main.chosen.length === 0 ? root.plugin.t("sources", "Sources") : root.plugin.t("try_again", "Try again")) : ""
-                            onPressed: {
-                                if (root.main.chosen.length === 0) root.show("sources");
-                                else root.main.refresh();
-                            }
-                        }
-
-                        LoaderIcon {
-                            id: waiting
-
-                            anchors.centerIn: parent
-                            width: root.s(64)
-                            height: root.s(64)
-                            visible: running
-                            running: root.shown && root.main !== null && root.main.loading && root.blocked === "" && root.stories.length === 0 && root.query === "" && !["map", "sources", "saved"].includes(root.page)
-                            accentColor: root.plugin.theme.mauve
-                        }
-                    }
+                    Behavior on opacity { NumberAnimation { duration: 150 } }
                 }
 
-                Loader {
-                    id: reader
+                PluginInput {
+                    id: search
 
-                    property real progress: root.reading ? 1 : 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    visible: root.searching || opacity > 0
+                    opacity: root.searching ? 1 : 0
+                    baseColor: root.plugin.theme.surface0
+                    leadingIcon: "󰍉"
+                    showClearButton: true
+                    placeholderText: root.plugin.t("search", "Search the news")
+                    onTextEdited: text => root.find(text)
+                    onCleared: if (root.searching) root.find("")
 
-                    anchors.fill: parent
-                    active: root.main !== null && (root.reading || progress > 0)
-                    opacity: progress * root.introContent
-                    enabled: root.reading
-                    transform: Translate { x: root.s(40) * (1 - reader.progress) * (root.plugin.shell.rtl ? -1 : 1) }
+                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                }
+            }
 
-                    Behavior on progress { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+            PluginIconButton {
+                icon: "󰑐"
+                accentColor: root.plugin.theme.surface0
+                enabled: root.main !== null && root.main.allowed && !root.main.loading
+                opacity: enabled ? 1 : 0.5
+                onClicked: root.main.refresh()
+            }
 
-                    sourceComponent: Reader {
-                        property var latest: root.story
+            PluginButton {
+                icon: "󱉟"
+                text: root.plugin.t("sources", "Sources")
+                accentColor: root.section === "sources" ? root.plugin.theme.mauve : root.plugin.theme.surface0
+                textColor: root.section === "sources" ? root.plugin.theme.base : root.plugin.theme.text
+                onClicked: root.section === "sources" ? root.back() : root.go("sources")
+            }
+        }
 
-                        popup: root
-                        story: null
-                        onLatestChanged: if (latest) story = latest
-                        Component.onCompleted: story = latest
-                    }
+        Paper {
+            id: paper
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: bar.top
+            anchors.margins: root.s(12)
+            anchors.bottomMargin: 0
+            visible: root.main !== null
+            popup: root
+
+            WheelHandler {
+                property real sum: 0
+
+                enabled: root.shown && root.spread !== null && root.spread.kind === "news"
+                onWheel: event => {
+                    if (paper.turning) return;
+                    sum += event.angleDelta.y || event.angleDelta.x;
+                    if (Math.abs(sum) < 120) return;
+                    root.step(sum < 0 ? 1 : -1);
+                    sum = 0;
                 }
             }
         }
-    }
-
-    Component {
-        id: feedPage
-
-        FeedPage {
-            popup: root
-            stories: root.stories
-        }
-    }
-
-    Component {
-        id: mapPage
-
-        MapPage { popup: root }
-    }
-
-    Component {
-        id: sourcesPage
-
-        SourcesPage { popup: root }
     }
 }

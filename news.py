@@ -813,6 +813,19 @@ def meta(page, *names):
     return ""
 
 
+def is_scrap(text):
+    return len(text) < 45 and not re.search(r"[.!?…。！？।؟։\"”»]$", text)
+
+
+def widest(node):
+    above = node.parent
+    while above and above.tag not in ("body", "html", "root"):
+        if above.tag == "article":
+            return above
+        above = above.parent
+    return node
+
+
 def article_blocks(page, title):
     weigh(page)
     candidates = []
@@ -835,6 +848,7 @@ def article_blocks(page, title):
     if not candidates:
         return []
     best = max(candidates, key=lambda node: node.score * (1.3 if node.tag in ("article", "main") else 1))
+    best = widest(best)
     blocks, seen = [], set()
     for node in best.walk():
         custom = node.tag not in BLOCKS and is_paragraph(node)
@@ -858,7 +872,9 @@ def article_blocks(page, title):
         seen.add(text)
         kind = "head" if node.tag.startswith("h") else ("quote" if node.tag == "blockquote" else ("point" if node.tag == "li" else "text"))
         blocks.append({"kind": kind, "text": text[:6000]})
-    while blocks and (blocks[-1]["kind"] == "head" or len(blocks[-1]["text"]) < 25):
+    while blocks and (blocks[0]["kind"] == "head" or is_scrap(blocks[0]["text"])):
+        blocks.pop(0)
+    while blocks and (blocks[-1]["kind"] == "head" or is_scrap(blocks[-1]["text"])):
         blocks.pop()
     return blocks[:400]
 

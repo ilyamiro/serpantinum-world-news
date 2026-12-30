@@ -20,7 +20,7 @@
       { "id": "news", "name": "@name", "icon": "󰎕", "face": "BarNews.qml" }
     ],
     "popups": [
-      { "id": "news", "file": "NewsPopup.qml", "width": 1080, "height": 680 }
+      { "id": "news", "file": "NewsPopup.qml", "width": 1120, "height": 710 }
     ],
     "widgets": [
       {

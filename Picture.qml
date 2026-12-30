@@ -11,7 +11,7 @@ ClippingRectangle {
     readonly property bool failed: source === "" || image.status === Image.Error
     readonly property bool ready: image.status === Image.Ready
 
-    color: plugin.theme.surface1
+    color: plugin.theme.surface2
 
     BoundedImage {
         id: image

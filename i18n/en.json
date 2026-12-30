@@ -37,7 +37,6 @@
   "days_ago": "{n} d ago",
   "source_count": "{n} sources",
   "read_story": "Read",
-  "whole_world": "Whole world",
   "no_place_stories": "None of your sources writes about this place right now",
   "loading": "Loading the news…",
   "no_connection": "No connection",
@@ -78,5 +77,7 @@
   "set_section": "Show",
   "set_pause": "Next story after",
   "set_pictures": "Pictures",
-  "results": "Search results"
+  "results": "Search results",
+  "map_hint": "Click a country to read about it",
+  "my_sources_hint": "Click one to read only its stories"
 }
