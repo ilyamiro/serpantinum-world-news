@@ -10,6 +10,13 @@ Item {
     readonly property var main: plugin.main
     readonly property real margin: plugin.s(16)
 
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: root.fold
+        height: parent.height
+        color: root.plugin.theme.surface0
+    }
+
     PageHead {
         id: head
 
@@ -35,13 +42,6 @@ Item {
         plugin: root.plugin
         counts: root.main.counts()
         onChosen: code => root.popup.visit("country:" + code)
-    }
-
-    Rectangle {
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: root.fold
-        height: parent.height
-        color: root.plugin.theme.base
     }
 
     component Names: Row {

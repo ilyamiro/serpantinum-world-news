@@ -2,7 +2,7 @@
 
 The news of the world as an open book on [Serpantinum](https://github.com/ilyamiro/serpantinum), from the publishers you choose.
 
-- Turn the pages with the mouse wheel, the arrow keys or the tabs at the bottom
+- Turn the pages with the mouse wheel, the arrow keys or the tabs at the bottom, or drag a page by its outer edge
 - The same story from several publishers is one entry, with a link to each of them
 - A map that shows where the news happens: click a country or a region to read about it
 - 257 sources in 35 languages, and any website or RSS feed you add

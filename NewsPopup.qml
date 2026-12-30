@@ -61,20 +61,28 @@ Popup {
         return true;
     }
 
-    function step(way) {
-        if (!spread || paper.turning) return;
+    function beside(way) {
+        if (!spread) return null;
         if (spread.kind === "news") {
             const number = spread.number + way;
-            if (number >= 0 && number < spreadsOf(section, spread.query).length) return turnTo(page(section, number, { "query": spread.query }), way);
+            if (number >= 0 && number < spreadsOf(section, spread.query).length) return page(section, number, { "query": spread.query });
         }
-        if (trail.length > 0) {
-            if (way < 0) back();
-            return;
-        }
+        if (trail.length > 0) return way < 0 ? trail[trail.length - 1] : null;
         const at = sections.indexOf(section) + way;
-        if (at < 0 || at >= sections.length) return;
-        const number = way < 0 && sections[at] !== "map" ? spreadsOf(sections[at], "").length - 1 : 0;
-        turnTo(page(sections[at], number), way);
+        if (at < 0 || at >= sections.length) return null;
+        return page(sections[at], way < 0 && sections[at] !== "map" ? spreadsOf(sections[at], "").length - 1 : 0);
+    }
+
+    function settle(next) {
+        if (next === trail[trail.length - 1]) trail = trail.slice(0, -1);
+        spread = next;
+    }
+
+    function step(way) {
+        const next = paper.turning ? null : beside(way);
+        if (!next) return;
+        settle(next);
+        paper.open(next, way, false);
     }
 
     function read(story) {

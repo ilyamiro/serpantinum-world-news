@@ -6,12 +6,13 @@ Item {
     property var popup: null
     property var spread: null
     property var next: null
+    property var lifted: null
     property real progress: 0
     property int side: 1
     property var front: first
     readonly property var back: front === first ? second : first
     readonly property var plugin: popup.plugin
-    readonly property bool turning: turn.running
+    readonly property bool turning: turn.running || lifted !== null
     readonly property real edge: plugin.s(9)
     readonly property real fold: plugin.s(2)
     readonly property real pageWidth: (width - edge * 2 - fold) / 2
@@ -28,13 +29,60 @@ Item {
         }
         back.spread = wanted;
         side = plugin.shell.rtl ? -way : way;
-        turn.duration = fast ? 300 : 780;
+        run(1, fast ? 300 : 780, Easing.InOutSine);
+    }
+
+    function run(to, duration, curve) {
+        turn.from = progress;
+        turn.to = to;
+        turn.duration = duration;
+        turn.easing.type = curve;
         turn.restart();
+    }
+
+    function lift(way) {
+        const wanted = turning ? null : popup.beside(way);
+        if (!wanted) return;
+        back.spread = wanted;
+        side = plugin.shell.rtl ? -way : way;
+        lifted = wanted;
+    }
+
+    function pageEdge(at, row) {
+        const lift = Math.sin(Math.PI * at);
+        const radius = Math.max(0.15 * lift, 0.00001);
+        const fold = Math.max(0, 1 - at - 0.17 * lift * row * (0.45 + 0.55 * row));
+        const bent = 1 - fold;
+        return bent > Math.PI * radius ? 2 * fold + Math.PI * radius - 1 : fold + radius * Math.sin(bent / radius);
+    }
+
+    function pull(reach, row) {
+        if (!lifted) return;
+        let low = 0;
+        let high = 1;
+        for (let i = 0; i < 16; i++) {
+            const middle = (low + high) / 2;
+            if (pageEdge(middle, row) > reach) low = middle;
+            else high = middle;
+        }
+        progress = reach >= 1 ? 0 : low;
+    }
+
+    function release(onward) {
+        if (!lifted) return;
+        const turned = onward && !next && popup.spread !== null;
+        if (turned) {
+            spread = lifted;
+            popup.settle(lifted);
+        }
+        run(turned ? 1 : 0, 250 + 450 * (turned ? 1 - progress : progress), Easing.OutCubic);
+        lifted = null;
     }
 
     function replace(wanted) {
         turn.stop();
         next = null;
+        lifted = null;
         progress = 0;
         spread = wanted;
         front.spread = wanted;
@@ -42,7 +90,7 @@ Item {
     }
 
     function done() {
-        front = back;
+        if (turn.to === 1) front = back;
         progress = 0;
         back.spread = null;
         if (!next) return;
@@ -56,9 +104,6 @@ Item {
 
         target: root
         property: "progress"
-        from: 0
-        to: 1
-        easing.type: Easing.InOutSine
         onFinished: root.done()
     }
 
@@ -130,19 +175,85 @@ Item {
             height: root.height
         }
 
-        Loader {
-            id: centre
-
-            x: root.edge
-            width: root.width - root.edge * 2
+        Item {
+            x: root.turning ? root.edge + root.pageWidth : root.edge
+            width: root.turning ? root.fold : root.width - root.edge * 2
             height: parent.height
-            active: pair.spread !== null && pair.spread.section === "map"
-            visible: !root.turning
-            sourceComponent: MapSpread {
-                popup: root.popup
-                fold: root.fold
+            clip: root.turning
+            visible: !root.turning || pair.leaving === root.progress < 0.7
+
+            Loader {
+                id: centre
+
+                x: root.edge - parent.x
+                width: root.width - root.edge * 2
+                height: parent.height
+                active: pair.spread !== null && pair.spread.section === "map"
+                sourceComponent: MapSpread {
+                    popup: root.popup
+                    fold: root.fold
+                }
             }
         }
+    }
+
+    component Grip: Item {
+        id: grip
+
+        property int hand: 1
+        readonly property int way: root.plugin.shell.rtl ? -hand : hand
+
+        z: 3
+        width: root.edge + root.plugin.s(27)
+        height: root.height
+
+        HoverHandler {
+            enabled: root.popup.shown && !root.turning && root.popup.beside(grip.way) !== null
+            cursorShape: Qt.OpenHandCursor
+        }
+
+        DragHandler {
+            id: drag
+
+            property real speed: 0
+            property real moved: 0
+            property real reach: 1
+
+            enabled: root.popup.shown && !turn.running
+            target: null
+            yAxis.enabled: false
+            onActiveChanged: {
+                if (active) {
+                    speed = 0;
+                    reach = 1;
+                    root.lift(grip.way);
+                } else root.release(Date.now() - moved < 100 && Math.abs(speed) > root.plugin.s(500) ? speed < 0 : reach < 0);
+            }
+            onActiveTranslationChanged: {
+                if (!active) return;
+                moved = Date.now();
+                speed = centroid.velocity.x * grip.hand;
+                reach = 1 + activeTranslation.x * grip.hand / root.pageWidth;
+                root.pull(reach, centroid.pressPosition.y / grip.height);
+            }
+        }
+    }
+
+    Item {
+        anchors.fill: parent
+        z: 4
+
+        HoverHandler {
+            enabled: root.lifted !== null
+            blocking: true
+            cursorShape: Qt.ClosedHandCursor
+        }
+    }
+
+    Grip { hand: -1 }
+
+    Grip {
+        x: root.width - width
     }
 
     Pair { id: first }
