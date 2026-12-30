@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "serpantinum.world-news",
+  "name": "@name",
+  "version": "1.0.0",
+  "description": "@description",
+  "authors": ["ilyamiro"],
+  "license": "AGPL-3.0-or-later",
+  "homepage": "https://github.com/ilyamiro/serpantinum-world-news",
+  "tags": ["news", "rss", "world", "headlines", "feeds", "reader", "map"],
+  "api": 1,
+  "serpantinum": ">=2.8.3",
+  "icon": "󰎕",
+  "i18n": "i18n",
+  "permissions": ["exec", "network"],
+  "programs": ["python3", { "name": "wl-copy", "optional": true }],
+  "main": "Main.qml",
+  "contributes": {
+    "barModules": [
+      { "id": "news", "name": "@name", "icon": "󰎕", "face": "BarNews.qml" }
+    ],
+    "popups": [
+      { "id": "news", "file": "NewsPopup.qml", "width": 1080, "height": 680 }
+    ],
+    "widgets": [
+      {
+        "id": "news",
+        "name": "@name",
+        "icon": "󰎕",
+        "category": "info",
+        "defaultVariant": "front",
+        "variants": {
+          "front": { "file": "WidgetFront.qml", "label": "@look_front", "icon": "󰎕" },
+          "cover": { "file": "WidgetCover.qml", "label": "@look_cover", "icon": "󰋩" },
+          "list": { "file": "WidgetList.qml", "label": "@look_list", "icon": "󰉹" },
+          "ticker": { "file": "WidgetTicker.qml", "label": "@look_ticker", "icon": "󰦪" },
+          "map": { "file": "WidgetMap.qml", "label": "@look_map", "icon": "󰍎" }
+        },
+        "defaultWidth": 440,
+        "defaultHeight": 400,
+        "settings": [
+          {
+            "key": "section",
+            "type": "select",
+            "label": "@set_section",
+            "default": "top",
+            "options": [
+              { "value": "top", "label": "@top" },
+              { "value": "world", "label": "@world" },
+              { "value": "business", "label": "@business" },
+              { "value": "technology", "label": "@technology" },
+              { "value": "science", "label": "@science" },
+              { "value": "health", "label": "@health" },
+              { "value": "sport", "label": "@sport" },
+              { "value": "culture", "label": "@culture" },
+              { "value": "europe", "label": "@europe" },
+              { "value": "middle_east", "label": "@middle_east" },
+              { "value": "africa", "label": "@africa" },
+              { "value": "asia", "label": "@asia" },
+              { "value": "north_america", "label": "@north_america" },
+              { "value": "latin_america", "label": "@latin_america" },
+              { "value": "oceania", "label": "@oceania" }
+            ]
+          },
+          { "key": "pause", "type": "number", "label": "@set_pause", "min": 5, "max": 120, "step": 5, "suffix": "@seconds", "default": 15, "variants": ["cover", "ticker"] },
+          { "key": "pictures", "type": "switch", "label": "@set_pictures", "default": true, "variants": ["front", "list"] }
+        ]
+      }
+    ],
+    "menuItems": [
+      { "id": "news", "name": "@name", "icon": "󰎕", "action": { "popup": "news" } }
+    ],
+    "settings": [
+      {
+        "key": "barText",
+        "type": "select",
+        "label": "@set_bar",
+        "default": "headline",
+        "options": [
+          { "value": "headline", "label": "@bar_headline" },
+          { "value": "none", "label": "@bar_icon" }
+        ]
+      },
+      { "key": "interval", "type": "number", "label": "@set_interval", "min": 10, "max": 240, "step": 10, "suffix": "@minutes", "default": 30 },
+      { "key": "alerts", "type": "switch", "label": "@set_alerts", "description": "@set_alerts_text", "default": false }
+    ]
+  }
+}
