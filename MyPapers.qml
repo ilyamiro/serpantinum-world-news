@@ -27,6 +27,7 @@ ColumnLayout {
             else if (reply.feeds.length === 1) add(reply.feeds[0]);
             else feeds = reply.feeds;
         });
+        if (!job) problem = main.notice;
     }
 
     function add(feed) {
@@ -43,7 +44,10 @@ ColumnLayout {
     Connections {
         target: root.main
 
-        function onAllowedChanged() { root.job = null; }
+        function onAllowedChanged() {
+            root.job = null;
+            root.problem = "";
+        }
     }
 
     PageHead {

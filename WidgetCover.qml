@@ -9,7 +9,7 @@ Turning {
     readonly property real gap: Math.max(8, Math.min(20, Math.min(width, height) * 0.055))
     readonly property real size: Math.max(11, Math.min(26, Math.sqrt(width * height) * 0.045))
     property var shownStory: current
-    property bool second: false
+    property var lost: ({})
 
     minWidth: 160
     minHeight: 110
@@ -40,11 +40,6 @@ Turning {
 
         TapHandler { onTapped: if (root.current) root.open(root.current) }
 
-        WheelHandler {
-            enabled: !root.editing && !root.previewMode
-            onWheel: event => root.turn(event.angleDelta.y > 0 ? -1 : 1)
-        }
-
         Item {
             id: art
 
@@ -64,6 +59,7 @@ Turning {
                     source: front || soon || opacity > 0 ? modelData.picture : ""
                     opacity: front && !failed ? 1 : 0
                     visible: opacity > 0 || soon
+                    onFailedChanged: if (source !== "") root.lost = Object.assign({}, root.lost, { [source]: failed })
 
                     Behavior on opacity { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
                 }
@@ -73,7 +69,7 @@ Turning {
         Rectangle {
             id: panel
 
-            readonly property bool pictured: root.shownStory !== null && root.shownStory.picture !== ""
+            readonly property bool pictured: root.shownStory !== null && root.shownStory.picture !== "" && !root.lost[root.shownStory.picture]
 
             anchors.left: parent.left
             anchors.right: parent.right

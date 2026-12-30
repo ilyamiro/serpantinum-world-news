@@ -29,12 +29,14 @@ MAX_FEED = 8 * 1024 * 1024
 MAX_PAGE = 6 * 1024 * 1024
 MAX_LOGO = 512 * 1024
 MAX_ITEMS = 60
+MAX_TEXT = 20000
 TIMEOUT = 12
 FIRST_ANSWER = 4
 HOUR = 3600
 KEEP_TOP = 3 * 24 * HOUR
 KEEP_TOPIC = 14 * 24 * HOUR
 MAIN = ("top", "world")
+PROXIED = ipaddress.ip_network("198.18.0.0/15")
 REGIONS = ("europe", "middle_east", "africa", "asia", "north_america", "latin_america", "oceania")
 
 own_dir = os.path.dirname(os.path.realpath(__file__))
@@ -77,8 +79,18 @@ def digest(text):
 # --- requests ---
 
 
+def join(base, link):
+    try:
+        return urllib.parse.urljoin(base, link)
+    except ValueError:
+        return ""
+
+
 def clean_url(url):
-    parts = urllib.parse.urlsplit(url.strip())
+    try:
+        parts = urllib.parse.urlsplit(url.strip())
+    except ValueError:
+        raise Problem("bad_address") from None
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise Problem("bad_address")
     try:
@@ -96,7 +108,8 @@ def clean_url(url):
 def is_public(url):
     try:
         found = socket.getaddrinfo(urllib.parse.urlsplit(url).hostname, None, type=socket.SOCK_STREAM)
-        return all(ipaddress.ip_address(entry[4][0].split("%")[0]).is_global for entry in found)
+        addresses = [ipaddress.ip_address(entry[4][0].split("%")[0]) for entry in found]
+        return all(address.is_global or address in PROXIED for address in addresses)
     except (OSError, ValueError, UnicodeError):
         return True
 
@@ -158,7 +171,7 @@ def decode(raw, headers):
         try:
             if name:
                 return raw.decode({"gb2312": "gb18030", "gbk": "gb18030"}.get(name.lower(), name)).lstrip("\ufeff")
-        except (LookupError, UnicodeDecodeError):
+        except (LookupError, UnicodeError):
             continue
     return raw.decode("utf-8", "replace").lstrip("\ufeff")
 
@@ -292,7 +305,8 @@ def picture_of(node, base, swaps):
             else:
                 found += [(500, (one.text or "").strip()) for one in child if name_of(one) in ("url", "link")]
         elif name in ("description", "encoded", "summary", "content") and child.text:
-            for tag in re.findall(r"<img\b[^>]*>", html.unescape(child.text) if "&lt;img" in child.text else child.text, re.I):
+            words = child.text[:MAX_TEXT]
+            for tag in re.findall(r"<img\b[^>]*>", html.unescape(words) if "&lt;img" in words else words, re.I):
                 source = re.search(r"""\ssrc\s*=\s*["']?([^"'\s>]+)""", tag, re.I)
                 size = re.search(r"""\swidth\s*=\s*["']?(\d+)""", tag, re.I)
                 if source and not (size and int(size[1]) < 100):
@@ -300,7 +314,7 @@ def picture_of(node, base, swaps):
                     break
     best = ""
     for _, link in sorted(found, key=lambda pair: (pair[0] > 1400, -pair[0])):
-        link = urllib.parse.urljoin(base, html.unescape(link.strip()))
+        link = join(base, html.unescape(link.strip()))
         if link.startswith("http://"):
             link = "https://" + link[7:]
         if not link.startswith("https://") or len(link) > 1500 or re.search(r"\.svg|/pixel|feedburner|spacer|blank\.|doubleclick", link, re.I):
@@ -330,13 +344,13 @@ def read_items(text, address, source):
         def text_of(*names):
             for name in names:
                 if name in fields and (fields[name].text or len(fields[name])):
-                    return "".join(fields[name].itertext())
+                    return "".join(fields[name].itertext())[:MAX_TEXT]
             return ""
 
         links = [child for child in node if name_of(child) == "link"]
         link = next((one.get("href") for one in links if one.get("href") and one.get("rel", "alternate") == "alternate"), None)
         link = link or next((one.text for one in links if one.text and one.text.strip()), None) or text_of("guid", "id")
-        link = urllib.parse.urljoin(address, link.strip())
+        link = join(address, link.strip())
         heading = plain(text_of("title"), 260)
         if not heading or not link.startswith(("http://", "https://")) or len(link) > 2000:
             continue
@@ -380,9 +394,10 @@ def load_feed(url, source, max_age, offline):
             items, _ = read_items(decode(raw, given), address, source)
             if not items:
                 raise Problem("empty")
+            before = {item["id"]: item["time"] for item in kept.get("items", [])}
             for item in items:
                 if item["time"] > now:
-                    item["time"] = now
+                    item["time"] = min(now, before.get(item["id"]) or now)
             kept = {"url": url, "items": items, "tag": given.get("ETag", ""), "modified": given.get("Last-Modified", "")}
     except Problem as problem:
         error = problem.code
@@ -390,7 +405,10 @@ def load_feed(url, source, max_age, offline):
         kept["time"] = now
     kept["error"] = error
     if kept.get("items"):
-        write_file(path, json.dumps(kept, ensure_ascii=False).encode())
+        try:
+            write_file(path, json.dumps(kept, ensure_ascii=False).encode())
+        except OSError as problem:
+            print(f"cache: {problem.strerror}", file=sys.stderr)
     return kept.get("items", []), error, kept.get("time", 0)
 
 
@@ -407,6 +425,10 @@ OPENINGS = {"ar": "(?:[وفبلك]?(?:ال)?|لل)", "he": "[והבלמשכ]{0,2
 PEOPLE = {"Jordan", "Chad", "Georgia", "Israel", "Paris", "London", "Sydney", "Santiago", "Victoria"}
 
 
+def fold(word):
+    return word.lower().replace("\u0307", "")
+
+
 class Places:
     def __init__(self):
         self.regions = read_json(os.path.join(own_dir, "places", "regions.json"), {})
@@ -415,7 +437,7 @@ class Places:
     def language(self, name):
         if name not in self.languages:
             words = read_json(os.path.join(own_dir, "places", f"{name}.json"), {}).get("words", {})
-            lookup = {word.lower(): (code, word) for word, code in words.items()}
+            lookup = {fold(word): (code, word) for word, code in words.items()}
             options = "|".join(re.escape(word) for word in sorted(lookup, key=len, reverse=True))
             if not options:
                 self.languages[name] = None
@@ -434,7 +456,9 @@ class Places:
         pattern, lookup = known
         for part in (title, text):
             for match in pattern.finditer(part):
-                code, word = lookup[match[1].lower()]
+                code, word = lookup.get(fold(match[1]), ("", ""))
+                if not code:
+                    continue
                 if word[0].isupper() and not match[1][0].isupper():
                     continue
                 if word.isupper() and not match[1].isupper():
@@ -658,11 +682,12 @@ JUNK = re.compile(
 
 
 class Node:
-    __slots__ = ("tag", "attrs", "children", "parent", "score", "weight")
+    __slots__ = ("tag", "attrs", "children", "parent", "depth", "score", "weight")
 
     def __init__(self, tag, attrs, parent):
         self.tag, self.attrs, self.parent = tag, attrs, parent
         self.children, self.score, self.weight = [], 0, 0
+        self.depth = parent.depth + 1 if parent else 0
 
     def text(self, tidy=True):
         parts, stack = [], [self]
@@ -707,16 +732,14 @@ class Page(html.parser.HTMLParser):
         super().__init__(convert_charrefs=True)
         self.root = Node("root", {}, None)
         self.here = self.root
-        self.deep = 0
 
     def handle_starttag(self, tag, attrs):
         if tag == "p" and self.here.tag == "p" or tag == "li" and self.here.tag == "li":
             self.here = self.here.parent
         node = Node(tag, {name: value or "" for name, value in attrs}, self.here)
         self.here.children.append(node)
-        if tag not in VOID and self.deep < 400:
+        if tag not in VOID and node.depth < 400:
             self.here = node
-            self.deep += 1
 
     def handle_startendtag(self, tag, attrs):
         self.here.children.append(Node(tag, {name: value or "" for name, value in attrs}, self.here))
@@ -728,7 +751,6 @@ class Page(html.parser.HTMLParser):
                 return
             if node.tag == tag:
                 self.here = node.parent
-                self.deep -= 1
                 return
             if node.tag in ("article", "main", "body") and tag in ("p", "span", "a", "div"):
                 return
@@ -901,9 +923,9 @@ def read(ask):
         lines = [plain(line) for line in re.split(r"\n+", body)]
         blocks = [{"kind": "text", "text": text} for line in lines if line for text in in_parts(line)][:400]
         size = len(body)
-    picture = urllib.parse.urljoin(address, meta(page, "og:image", "twitter:image"))
+    picture = join(address, meta(page, "og:image", "twitter:image"))
     writer = next((one.get("author") for one in articles if one.get("author")), "")
-    writers = [str(one.get("name", "")) if isinstance(one, dict) else str(one) for one in (writer if isinstance(writer, list) else [writer]) if one]
+    writers = [str(one.get("name") or "") if isinstance(one, dict) else str(one) for one in (writer if isinstance(writer, list) else [writer]) if one]
     answer({
         "blocks": [] if closed or size < 250 else blocks, "closed": closed,
         "picture": picture if picture.startswith("https://") else "",
@@ -950,7 +972,7 @@ def find(ask):
     links = []
     for node in page.root.walk():
         if node.tag == "link" and re.search(r"(rss|atom)\+xml", node.attrs.get("type", ""), re.I) and node.attrs.get("href"):
-            links.append(urllib.parse.urljoin(address, node.attrs["href"]))
+            links.append(join(address, node.attrs["href"]))
     links = [link for link in dict.fromkeys(links) if "comments" not in link][:6]
     links = links or [urllib.parse.urljoin(address, path) for path in ("/feed", "/rss", "/rss.xml", "/feed.xml", "/atom.xml", "/index.xml")]
 
@@ -996,9 +1018,9 @@ def logo(entry):
     miss = os.path.join(folder, name + ".none")
     if os.path.exists(miss) and time.time() - os.path.getmtime(miss) < 7 * 24 * HOUR:
         return ""
-    links = []
+    links, reached = [], True
     try:
-        raw, headers, address = fetch(entry["site"], MAX_PAGE, "text/html,*/*;q=0.5")
+        raw, headers, address = fetch(entry["site"], MAX_PAGE, "text/html,*/*;q=0.5", None, True)
         page = Page()
         page.feed(decode(raw, headers))
         for node in page.root.walk():
@@ -1006,16 +1028,16 @@ def logo(entry):
             if node.tag == "link" and "icon" in kind and "mask" not in kind and node.attrs.get("href"):
                 size = number(node.attrs.get("sizes", "").split("x")[0]) or (170 if "apple" in kind else 32)
                 if not node.attrs["href"].split("?")[0].endswith(".svg"):
-                    links.append((abs(size - 160) + (400 if size < 48 else 0), urllib.parse.urljoin(address, node.attrs["href"])))
-    except Problem:
-        address = entry["site"]
+                    links.append((abs(size - 160) + (400 if size < 48 else 0), join(address, node.attrs["href"])))
+    except Problem as problem:
+        address, reached = entry["site"], problem.code != "offline"
     links = [link for _, link in sorted(links)][:3] + [urllib.parse.urljoin(address, "/apple-touch-icon.png"), urllib.parse.urljoin(address, "/favicon.ico")]
     for link in dict.fromkeys(links):
         try:
             if link.startswith("data:image/png;base64,"):
                 raw = base64.b64decode(link.split(",", 1)[1])
             else:
-                raw, _, _ = fetch(link, MAX_LOGO, "image/png,image/*;q=0.8")
+                raw, _, _ = fetch(link, MAX_LOGO, "image/png,image/*;q=0.8", None, True)
             ending = next((value for start, value in KINDS.items() if raw.startswith(start)), "")
             if ending and len(raw) > 100:
                 path = os.path.join(folder, f"{name}.{ending}")
@@ -1023,7 +1045,8 @@ def logo(entry):
                 return path
         except (Problem, ValueError):
             continue
-    write_file(miss, b"")
+    if reached:
+        write_file(miss, b"")
     return ""
 
 

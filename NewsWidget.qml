@@ -17,6 +17,7 @@ Widget {
     }
     readonly property string remark: stories.length > 0 || !main ? "" : (main.notice || (main.started ? plugin.t("no_stories", "Your sources have nothing here right now") : plugin.t("loading", "Loading the news…")))
     property bool counted: false
+    property string wish: ""
 
     function open(story) {
         if (!editing && !previewMode && main) main.open(story);
@@ -31,7 +32,10 @@ Widget {
         const on = live;
         if (on !== counted) main.faces += on ? 1 : -1;
         counted = on;
-        main.want("widget " + widgetId, on ? [section] : []);
+        const key = "widget " + widgetId;
+        if (wish !== key) main.want(wish, []);
+        wish = key;
+        main.want(key, on ? [section] : []);
     }
 
     onLiveChanged: follow()
@@ -42,6 +46,6 @@ Widget {
     Component.onDestruction: {
         if (!main) return;
         if (counted) main.faces--;
-        main.want("widget " + widgetId, []);
+        main.want(wish, []);
     }
 }

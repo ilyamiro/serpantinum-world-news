@@ -17,6 +17,19 @@ NewsWidget {
 
     onSectionChanged: index = 0
 
+    WheelHandler {
+        property real sum: 0
+
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        enabled: !root.editing && !root.previewMode
+        onWheel: event => {
+            sum += event.angleDelta.y;
+            if (Math.abs(sum) < 120) return;
+            root.turn(sum > 0 ? -1 : 1);
+            sum = 0;
+        }
+    }
+
     Timer {
         id: clock
 

@@ -8,7 +8,8 @@ ClippingRectangle {
     property var plugin: null
     property string source: ""
     property real zoom: 1
-    readonly property bool failed: source === "" || image.status === Image.Error
+    readonly property string address: plugin.permissions.has("network") ? source : ""
+    readonly property bool failed: address === "" || image.status === Image.Error
     readonly property bool ready: image.status === Image.Ready
 
     color: plugin.theme.surface2
@@ -17,7 +18,7 @@ ClippingRectangle {
         id: image
 
         anchors.fill: parent
-        source: root.plugin.permissions.has("network") ? root.source : ""
+        source: root.address
         fillMode: Image.PreserveAspectCrop
         opacity: root.ready ? 1 : 0
         scale: root.zoom

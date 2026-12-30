@@ -7,7 +7,6 @@ Item {
 
     property var plugin: null
     property var counts: ({})
-    property string picked: ""
     property bool active: true
     property string hovered: ""
 
@@ -27,9 +26,10 @@ Item {
     signal chosen(string code)
 
     function look(place) {
+        if (fit <= 0) return;
         const area = areas[place];
         if (area) return glide(Math.min(width / (area[2] - area[0]), height / (area[3] - area[1])) / fit, (area[0] + area[2]) / 2, (area[1] + area[3]) / 2);
-        if (place === "") glide(1, World.width / 2, World.height / 2);
+        glide(1, World.width / 2, World.height / 2);
     }
 
     function bounded(value, half, size) {
@@ -135,7 +135,6 @@ Item {
     onCenterYChanged: redraw()
     onCountsChanged: redraw()
     onHoveredChanged: marks.requestPaint()
-    onPickedChanged: marks.requestPaint()
 
     Connections {
         target: root.plugin.theme
@@ -179,13 +178,11 @@ Item {
         onPaint: {
             const context = getContext("2d");
             context.reset();
-            for (const code of [root.picked, root.hovered]) {
-                const country = code === "" ? null : World.countries.find(one => one.code === code);
-                if (!country) continue;
-                root.trace(context, country);
-                context.fillStyle = code === root.picked ? root.plugin.theme.mauve : Qt.alpha(root.plugin.theme.text, 0.35);
-                context.fill();
-            }
+            const country = World.countries.find(one => one.code === root.hovered);
+            if (!country) return;
+            root.trace(context, country);
+            context.fillStyle = Qt.alpha(root.plugin.theme.text, 0.35);
+            context.fill();
         }
     }
 

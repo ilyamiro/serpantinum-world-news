@@ -35,11 +35,6 @@ Turning {
 
         TapHandler { onTapped: if (root.shownStory) root.open(root.shownStory) }
 
-        WheelHandler {
-            enabled: !root.editing && !root.previewMode
-            onWheel: event => root.turn(event.angleDelta.y > 0 ? -1 : 1)
-        }
-
         GridLayout {
             id: line
 

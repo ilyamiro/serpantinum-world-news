@@ -81,6 +81,7 @@ PluginMain {
     }
 
     function call(ask, options) {
+        if (!allowed) return null;
         const started = plugin.run(["python3", "-I", plugin.path + "/news.py", plugin.cacheDir], {
             "input": JSON.stringify(ask),
             "timeout": 120000,
@@ -192,7 +193,7 @@ PluginMain {
     }
 
     function fetchLogos() {
-        if (!watched || !allowed) return;
+        if (!watched || !allowed || unreachable) return;
         const sites = {};
         for (const story of stories) for (const one of [story].concat(story.others)) {
             if (!sites[one.source] && !logoTried[one.source]) sites[one.source] = one.link.split("/").slice(0, 3).join("/") + "/";
@@ -255,7 +256,7 @@ PluginMain {
     }
 
     function sourceName(id) {
-        return byId[id] ? byId[id].name : "";
+        return byId[id] ? byId[id].name : id.split("/")[2] || "";
     }
 
     function countryName(code) {
@@ -288,6 +289,7 @@ PluginMain {
     }
 
     function clockText(time) {
+        if (now - time > 43200000) return age(time);
         return Qt.formatTime(new Date(time), plugin.shell.is12Hour ? "h:mm AP" : "HH:mm");
     }
 
