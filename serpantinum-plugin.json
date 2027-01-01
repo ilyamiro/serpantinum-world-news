@@ -73,6 +73,9 @@
     "menuItems": [
       { "id": "news", "name": "@name", "icon": "󰎕", "action": { "popup": "news" } }
     ],
+    "settingsCards": [
+      { "id": "accent", "page": "bar-modules", "barModule": "news", "file": "AccentCard.qml" }
+    ],
     "settings": [
       {
         "key": "barText",
@@ -82,7 +85,8 @@
         "options": [
           { "value": "headline", "label": "@bar_headline" },
           { "value": "none", "label": "@bar_icon" }
-        ]
+        ],
+        "barModule": "news"
       },
       { "key": "interval", "type": "number", "label": "@set_interval", "min": 10, "max": 240, "step": 10, "suffix": "@minutes", "default": 30 },
       { "key": "alerts", "type": "switch", "label": "@set_alerts", "description": "@set_alerts_text", "default": false }
